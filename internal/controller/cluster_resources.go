@@ -431,6 +431,8 @@ func deploymentForCluster(cluster *kcv1alpha1.Cluster) (*appsv1ac.DeploymentAppl
 		resources = cluster.Spec.Resources
 	}
 
+	startupProbe, livenessProbe, readinessProbe := probesForCluster(cluster)
+
 	podSpec := corev1ac.PodSpec().
 		WithServiceAccountName(serviceAccountNameForCluster(cluster)).
 		WithImagePullSecrets(applycfg.LocalObjectReferences(cluster.Spec.ImagePullSecrets)...).
@@ -444,30 +446,9 @@ func deploymentForCluster(cluster *kcv1alpha1.Cluster) (*appsv1ac.DeploymentAppl
 			WithEnv(envVars...).
 			WithPorts(ports...).
 			WithResources(applycfg.ResourceRequirements(resources)).
-			WithStartupProbe(corev1ac.Probe().
-				WithHTTPGet(corev1ac.HTTPGetAction().
-					WithPath("/health").
-					WithPort(intstr.FromString("http"))).
-				WithPeriodSeconds(10).
-				WithTimeoutSeconds(5).
-				WithFailureThreshold(30),
-			).
-			WithLivenessProbe(corev1ac.Probe().
-				WithHTTPGet(corev1ac.HTTPGetAction().
-					WithPath("/health").
-					WithPort(intstr.FromString("http"))).
-				WithPeriodSeconds(10).
-				WithTimeoutSeconds(5).
-				WithFailureThreshold(3),
-			).
-			WithReadinessProbe(corev1ac.Probe().
-				WithHTTPGet(corev1ac.HTTPGetAction().
-					WithPath("/health").
-					WithPort(intstr.FromString("http"))).
-				WithPeriodSeconds(5).
-				WithTimeoutSeconds(3).
-				WithFailureThreshold(3),
-			).
+			WithStartupProbe(startupProbe).
+			WithLivenessProbe(livenessProbe).
+			WithReadinessProbe(readinessProbe).
 			WithVolumeMounts(volumeMounts...).
 			WithSecurityContext(corev1ac.SecurityContext().
 				WithRunAsNonRoot(true).
@@ -497,6 +478,70 @@ func deploymentForCluster(cluster *kcv1alpha1.Cluster) (*appsv1ac.DeploymentAppl
 				WithSpec(podSpec),
 			),
 		), nil
+}
+
+func probesForCluster(cluster *kcv1alpha1.Cluster) (startup, liveness, readiness *corev1ac.ProbeApplyConfiguration) {
+	startup = corev1ac.Probe().
+		WithHTTPGet(corev1ac.HTTPGetAction().
+			WithPath("/health").
+			WithPort(intstr.FromString("http"))).
+		WithPeriodSeconds(10).
+		WithTimeoutSeconds(5).
+		WithFailureThreshold(30)
+
+	liveness = corev1ac.Probe().
+		WithHTTPGet(corev1ac.HTTPGetAction().
+			WithPath("/health").
+			WithPort(intstr.FromString("http"))).
+		WithPeriodSeconds(10).
+		WithTimeoutSeconds(5).
+		WithFailureThreshold(3)
+
+	readiness = corev1ac.Probe().
+		WithHTTPGet(corev1ac.HTTPGetAction().
+			WithPath("/health").
+			WithPort(intstr.FromString("http"))).
+		WithPeriodSeconds(5).
+		WithTimeoutSeconds(3).
+		WithFailureThreshold(3)
+
+	setProbeConfig(startup, cluster.Spec.StartupProbe)
+	setProbeConfig(liveness, cluster.Spec.LivenessProbe)
+	setProbeConfig(readiness, cluster.Spec.ReadinessProbe)
+
+	return startup, liveness, readiness
+}
+
+// setProbeConfig copies config into probe.
+//
+// Accepted risk: unlike Config/Env/annotations/labels, successThreshold and
+// terminationGracePeriodSeconds are only validated by the CEL rules on
+// Cluster.Spec.StartupProbe/ReadinessProbe, with no runtime check here. If a rule is
+// bypassed, the API server rejects the Deployment apply (successThreshold) or the value
+// is silently ignored by Kubernetes on the readiness probe (terminationGracePeriodSeconds),
+// instead of the Cluster being parked with a UserError condition.
+func setProbeConfig(probe *corev1ac.ProbeApplyConfiguration, config *kcv1alpha1.ProbeConfig) {
+	if config == nil {
+		return
+	}
+	if config.InitialDelaySeconds != 0 {
+		probe.WithInitialDelaySeconds(config.InitialDelaySeconds)
+	}
+	if config.TimeoutSeconds != 0 {
+		probe.WithTimeoutSeconds(config.TimeoutSeconds)
+	}
+	if config.PeriodSeconds != 0 {
+		probe.WithPeriodSeconds(config.PeriodSeconds)
+	}
+	if config.SuccessThreshold != 0 {
+		probe.WithSuccessThreshold(config.SuccessThreshold)
+	}
+	if config.FailureThreshold != 0 {
+		probe.WithFailureThreshold(config.FailureThreshold)
+	}
+	if config.TerminationGracePeriodSeconds != nil {
+		probe.WithTerminationGracePeriodSeconds(*config.TerminationGracePeriodSeconds)
+	}
 }
 
 func kafkaConnectConfigsForCluster(cluster *kcv1alpha1.Cluster) (map[string]string, error) {

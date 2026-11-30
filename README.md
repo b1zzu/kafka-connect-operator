@@ -267,6 +267,30 @@ spec:
       cpu: 1000m
       memory: 4Gi
 
+  # Merged with the operator default startup probe timing/thresholds (optional)
+  # The probe itself is fixed (HTTP GET /health) and not configurable, only its timing/thresholds are.
+  # Default: periodSeconds: 10, timeoutSeconds: 5, failureThreshold: 30
+  startupProbe:
+    periodSeconds: 10
+    timeoutSeconds: 5
+    failureThreshold: 30
+
+  # Merged with the operator default readiness probe timing/thresholds (optional)
+  # The probe itself is fixed (HTTP GET /health) and not configurable, only its timing/thresholds are.
+  # Default: periodSeconds: 5, timeoutSeconds: 3, failureThreshold: 3
+  readinessProbe:
+    periodSeconds: 5
+    timeoutSeconds: 3
+    failureThreshold: 3
+
+  # Merged with the operator default liveness probe timing/thresholds (optional)
+  # The probe itself is fixed (HTTP GET /health) and not configurable, only its timing/thresholds are.
+  # Default: periodSeconds: 10, timeoutSeconds: 5, failureThreshold: 3
+  livenessProbe:
+    periodSeconds: 10
+    timeoutSeconds: 5
+    failureThreshold: 3
+
   # Topology spread constraints for pod scheduling (optional)
   # If labelSelector is not defined, Kubernetes uses the same selector as the deployment.
   # See: https://kubernetes.io/docs/concepts/scheduling-eviction/topology-spread-constraints/
