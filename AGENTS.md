@@ -280,10 +280,11 @@ To publish an image use `make docker-build docker-push IMG=$IMG`. The plugin and
 
 ## Apply Configuration Conversions
 
-`pkg/applycfg/` converts `corev1`/`appsv1` types from `Cluster`/`Connector` spec fields into their `*ApplyConfiguration` counterparts, mainly used from `internal/controller/cluster_resources.go`.
+`internal/controller/cluster_resources.go` and `pkg/applycfg/` convert `Cluster`/`Connector` spec fields into `corev1`/`appsv1` apply configurations.
 
-- **Mirror the source field's own zero-value semantics**: for any plain (non-pointer) field on the source type, set it on the apply configuration only when the source type's own `omitempty` json tag would keep it (i.e. skip zero values the same way `corev1`/`appsv1` already do). Do not invent a separate "is this unset" rule per field.
-- **Pointer fields on the source type** (already explicitly nilable) convert with a plain `if x != nil` guard.
+- **Match the field's own Go type shape, not a single uniform style**: a pointer-to-struct field (e.g. `Affinity`) converts with a nil-guard; a slice field (e.g. `Tolerations`, `TopologySpreadConstraints`, `Env`, `ImagePullSecrets`) converts with no guard, relying on `len()==0` producing a harmless empty/no-op `With...()` call; a pointer-to-scalar field (e.g. `Replicas`, `PriorityClassName`, `JVMOptions.HeapOpts`) converts with `if x != nil { v = *x }`; a map field (e.g. `NodeSelector`, `Labels`, `Annotations`) is passed straight through, relying on the generated `With...()` setter to treat a nil/empty map as unset.
+- These four shapes look inconsistent side by side, but they are not: each one is the natural conversion for that field's own type, mirroring how the upstream `corev1`/`appsv1` type itself distinguishes "unset" (nil pointer, nil slice, nil map) from a zero value, per the [Kubernetes API conventions](https://github.com/kubernetes/community/blob/master/contributors/devel/sig-architecture/api-conventions.md#optional-vs-required). Do not force a single conversion style across fields of different Go types.
+- When a CRD field's own Go type diverges from the upstream `corev1`/`appsv1` field it mirrors (e.g. wrapping a plain `string` as `*string` to get a distinguishable "unset"), that divergence belongs in the CRD type, not in ad-hoc code at the conversion call site.
 
 ## Logging
 
