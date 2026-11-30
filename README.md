@@ -161,6 +161,10 @@ spec:
 
   # Kafka Connect configuration
   # See: https://kafka.apache.org/41/configuration/kafka-connect-configs/
+  # Keys managed by the operator (listeners, rest.advertised.*, config.providers.env.*,
+  # config.providers.file.class and the config.providers.* namespace used by
+  # configProviders) are rejected. plugin.path is additionally rejected once
+  # plugins or additionalPluginPaths is set.
   config:
     # Kafka cluster connection
     bootstrap.servers: <string>
@@ -185,7 +189,7 @@ spec:
       image: registry.example.com/my-plugin:1.0
       pullPolicy: IfNotPresent # optional (Always, Never, IfNotPresent)
 
-  # Additional directories to add to plugin.path (optional)
+  # Extra directories to add to plugin.path (optional)
   # Appended after the /plugins/{name} directories, e.g. plugins baked into a custom image
   # Each entry must be an absolute path without commas or control characters
   additionalPluginPaths:
@@ -206,7 +210,7 @@ spec:
       secretRef:
         name: my-keystore
 
-  # Additional config providers (optional, see "Config Providers" section below)
+  # Extra config providers (optional, see "Config Providers" section below)
   # Appended after the operator-managed env and file providers in config.providers.
   # The names env and file are reserved.
   configProviders:
@@ -240,20 +244,21 @@ spec:
   deploymentLabels:
     app: kafka-connect
 
-  # Custom annotations for the Pods (optional)
+  # Extra annotations for the Pods (optional)
   # Merged with internal annotations; rejected if it sets an internal key (config/hash).
   podAnnotations:
     vault.hashicorp.com/agent-inject: "true"
 
-  # Custom labels for the Pods (optional)
+  # Extra labels for the Pods (optional)
   # Applied only to the pod template, NOT to the Deployment selector.
   # Merged with internal labels; rejected if it sets an internal key
   # (app.kubernetes.io/name, app.kubernetes.io/instance).
   podLabels:
     team: platform
 
-  # CPU/memory requests and limits for the Kafka Connect container (optional)
-  # Defaults to requests: {cpu: 250m, memory: 1Gi}, limits: {cpu: 1000m, memory: 4Gi}
+  # Replace the operator default CPU/memory requests and limits for the Kafka Connect container (optional)
+  # Default: requests: {cpu: 250m, memory: 1Gi}, limits: {cpu: 1000m, memory: 4Gi}
+  # To remove requests and limits entirely, set resources to {}, to remove the default
   resources:
     requests:
       cpu: 250m
