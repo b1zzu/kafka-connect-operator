@@ -76,20 +76,33 @@ func Tolerations(tolerations []corev1.Toleration) []*corev1ac.TolerationApplyCon
 }
 
 func toleration(t *corev1.Toleration) *corev1ac.TolerationApplyConfiguration {
-	return &corev1ac.TolerationApplyConfiguration{
-		Key:               &t.Key,
-		Operator:          &t.Operator,
-		Value:             &t.Value,
-		Effect:            &t.Effect,
+	ac := &corev1ac.TolerationApplyConfiguration{
 		TolerationSeconds: t.TolerationSeconds,
 	}
+	if t.Key != "" {
+		ac.Key = &t.Key
+	}
+	if t.Operator != "" {
+		ac.Operator = &t.Operator
+	}
+	if t.Value != "" {
+		ac.Value = &t.Value
+	}
+	if t.Effect != "" {
+		ac.Effect = &t.Effect
+	}
+	return ac
 }
 
 // LocalObjectReferences converts a slice of corev1.LocalObjectReference to a slice of apply configuration pointers.
 func LocalObjectReferences(refs []corev1.LocalObjectReference) []*corev1ac.LocalObjectReferenceApplyConfiguration {
 	acs := make([]*corev1ac.LocalObjectReferenceApplyConfiguration, len(refs))
 	for i := range refs {
-		acs[i] = corev1ac.LocalObjectReference().WithName(refs[i].Name)
+		ac := corev1ac.LocalObjectReference()
+		if refs[i].Name != "" {
+			ac.WithName(refs[i].Name)
+		}
+		acs[i] = ac
 	}
 	return acs
 }
@@ -270,22 +283,24 @@ func envVarSource(s *corev1.EnvVarSource) *corev1ac.EnvVarSourceApplyConfigurati
 		ac.WithResourceFieldRef(ref)
 	}
 	if s.ConfigMapKeyRef != nil {
-		ac.WithConfigMapKeyRef(&corev1ac.ConfigMapKeySelectorApplyConfiguration{
-			LocalObjectReferenceApplyConfiguration: corev1ac.LocalObjectReferenceApplyConfiguration{
-				Name: &s.ConfigMapKeyRef.Name,
-			},
+		ref := corev1ac.ConfigMapKeySelectorApplyConfiguration{
 			Key:      &s.ConfigMapKeyRef.Key,
 			Optional: s.ConfigMapKeyRef.Optional,
-		})
+		}
+		if s.ConfigMapKeyRef.Name != "" {
+			ref.Name = &s.ConfigMapKeyRef.Name
+		}
+		ac.WithConfigMapKeyRef(&ref)
 	}
 	if s.SecretKeyRef != nil {
-		ac.WithSecretKeyRef(&corev1ac.SecretKeySelectorApplyConfiguration{
-			LocalObjectReferenceApplyConfiguration: corev1ac.LocalObjectReferenceApplyConfiguration{
-				Name: &s.SecretKeyRef.Name,
-			},
+		ref := corev1ac.SecretKeySelectorApplyConfiguration{
 			Key:      &s.SecretKeyRef.Key,
 			Optional: s.SecretKeyRef.Optional,
-		})
+		}
+		if s.SecretKeyRef.Name != "" {
+			ref.Name = &s.SecretKeyRef.Name
+		}
+		ac.WithSecretKeyRef(&ref)
 	}
 	if s.FileKeyRef != nil {
 		ac.WithFileKeyRef(&corev1ac.FileKeySelectorApplyConfiguration{

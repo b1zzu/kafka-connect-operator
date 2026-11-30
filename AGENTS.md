@@ -278,6 +278,13 @@ To publish an image use `make docker-build docker-push IMG=$IMG`. The plugin and
 - **Watch secondary resources**: Use `.Owns()` or `.Watches()`, not just `RequeueAfter`
 - **Finalizers**: Clean up external resources (buckets, VMs, DNS entries)
 
+## Apply Configuration Conversions
+
+`pkg/applycfg/` converts `corev1`/`appsv1` types from `Cluster`/`Connector` spec fields into their `*ApplyConfiguration` counterparts, mainly used from `internal/controller/cluster_resources.go`.
+
+- **Mirror the source field's own zero-value semantics**: for any plain (non-pointer) field on the source type, set it on the apply configuration only when the source type's own `omitempty` json tag would keep it (i.e. skip zero values the same way `corev1`/`appsv1` already do). Do not invent a separate "is this unset" rule per field.
+- **Pointer fields on the source type** (already explicitly nilable) convert with a plain `if x != nil` guard.
+
 ## Logging
 
 **Follow Kubernetes logging message style guidelines:**

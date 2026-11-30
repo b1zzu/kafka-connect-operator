@@ -90,6 +90,7 @@ func log4j2ConfigForCluster(cluster *kcv1alpha1.Cluster) map[string]string {
 	return props
 }
 
+// deploymentForCluster builds the Deployment apply configuration for cluster.
 func deploymentForCluster(cluster *kcv1alpha1.Cluster) *appsv1ac.DeploymentApplyConfiguration {
 	image := "docker.io/apache/kafka:4.4.0"
 	if cluster.Spec.Image != nil {

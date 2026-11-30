@@ -87,3 +87,62 @@ func TestEnvVarsOmitsEmptyOptionalFields(t *testing.T) {
 		t.Errorf("EnvVars mismatch\n got: %s\nwant: %s", got, want)
 	}
 }
+
+func TestEnvVarsOmitsEmptyKeyRefNames(t *testing.T) {
+	envVars := []corev1.EnvVar{
+		{Name: "CONFIGMAP", ValueFrom: &corev1.EnvVarSource{
+			ConfigMapKeyRef: &corev1.ConfigMapKeySelector{Key: "key"},
+		}},
+		{Name: "SECRET", ValueFrom: &corev1.EnvVarSource{
+			SecretKeyRef: &corev1.SecretKeySelector{Key: "key"},
+		}},
+	}
+
+	got, err := json.Marshal(EnvVars(envVars))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `[{"name":"CONFIGMAP","valueFrom":{"configMapKeyRef":{"key":"key"}}},` +
+		`{"name":"SECRET","valueFrom":{"secretKeyRef":{"key":"key"}}}]`
+	if string(got) != want {
+		t.Errorf("EnvVars mismatch\n got: %s\nwant: %s", got, want)
+	}
+}
+
+func TestTolerations(t *testing.T) {
+	tolerations := []corev1.Toleration{
+		{Key: "key", Operator: corev1.TolerationOpEqual, Value: "value", Effect: corev1.TaintEffectNoSchedule},
+		{},
+	}
+
+	want, err := json.Marshal(tolerations)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := json.Marshal(Tolerations(tolerations))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(got) != string(want) {
+		t.Errorf("Tolerations mismatch\n got: %s\nwant: %s", got, want)
+	}
+}
+
+func TestLocalObjectReferences(t *testing.T) {
+	refs := []corev1.LocalObjectReference{
+		{Name: "pull-secret"},
+		{},
+	}
+
+	want, err := json.Marshal(refs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := json.Marshal(LocalObjectReferences(refs))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(got) != string(want) {
+		t.Errorf("LocalObjectReferences mismatch\n got: %s\nwant: %s", got, want)
+	}
+}
