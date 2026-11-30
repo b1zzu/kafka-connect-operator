@@ -161,10 +161,10 @@ spec:
 
   # Kafka Connect configuration
   # See: https://kafka.apache.org/41/configuration/kafka-connect-configs/
-  # Keys managed by the operator (listeners, rest.advertised.*, config.providers.env.*,
-  # config.providers.file.class and the config.providers.* namespace used by
-  # configProviders) are rejected. plugin.path is additionally rejected once
-  # plugins or additionalPluginPaths is set.
+  # Keys managed by the operator (listeners, rest.advertised.*, rest.extension.classes,
+  # config.providers.env.*, config.providers.file.class and the config.providers.*
+  # namespace used by configProviders) are rejected. plugin.path is additionally
+  # rejected once plugins or additionalPluginPaths is set.
   config:
     # Kafka cluster connection
     bootstrap.servers: <string>

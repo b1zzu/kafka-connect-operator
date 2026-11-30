@@ -50,10 +50,10 @@ type ClusterSpec struct {
 	ImagePullSecrets []corev1.LocalObjectReference `json:"imagePullSecrets,omitempty"`
 
 	// Kafka Connect configs: https://kafka.apache.org/41/configuration/kafka-connect-configs/
-	// Keys managed by the operator (listeners, rest.advertised.*, config.providers.env.*,
-	// config.providers.file.class and the config.providers.* namespace used by
-	// spec.configProviders) are rejected. plugin.path is additionally rejected at
-	// reconcile time once spec.plugins or spec.additionalPluginPaths is set.
+	// Keys managed by the operator (listeners, rest.advertised.*, rest.extension.classes,
+	// config.providers.env.*, config.providers.file.class and the config.providers.*
+	// namespace used by spec.configProviders) are rejected. plugin.path is additionally
+	// rejected at reconcile time once spec.plugins or spec.additionalPluginPaths is set.
 	// Mirrored by reservedConfigKeys in internal/controller/cluster_resources.go.
 	// +optional
 	// +kubebuilder:validation:MaxProperties=256
@@ -183,6 +183,8 @@ type ClusterSpec struct {
 
 	// Resources defines the CPU/memory requests and limits for the Kafka Connect container.
 	// When not set, defaults to requests: {cpu: 250m, memory: 1Gi}, limits: {cpu: 1000m, memory: 4Gi}.
+	// The value replaces the default entirely rather than merging with it; set resources to {}
+	// to remove the default requests and limits.
 	// +optional
 	Resources *corev1.ResourceRequirements `json:"resources,omitempty"`
 
