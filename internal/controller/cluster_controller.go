@@ -380,9 +380,12 @@ func (r *ClusterReconciler) reconcilePodDisruptionBudget(ctx context.Context, cl
 func (r *ClusterReconciler) reconcileDeployment(ctx context.Context, cluster *kcv1alpha1.Cluster) (*kcv1alpha1.Cluster, error) {
 	log := logf.FromContext(ctx)
 
-	deploymentA := deploymentForCluster(cluster)
+	deploymentA, err := deploymentForCluster(cluster)
+	if err != nil {
+		return nil, &ClusterReconciliationError{msg: err.Error(), cluster: cluster}
+	}
 
-	cluster, err := r.serverSideApply(ctx, cluster, deploymentA)
+	cluster, err = r.serverSideApply(ctx, cluster, deploymentA)
 	if err != nil {
 		return nil, &ClusterReconciliationError{err: err, msg: "failed to apply Deployment", cluster: cluster}
 	}

@@ -82,7 +82,8 @@ var _ = Describe("Cluster Resources", func() {
 	Describe("deploymentForCluster", func() {
 		It("should have config and log4j-layout-template-json volumes when no plugins are specified", func() {
 			cluster := newCluster(nil)
-			dep := deploymentForCluster(cluster)
+			dep, err := deploymentForCluster(cluster)
+			Expect(err).NotTo(HaveOccurred())
 
 			volumes := dep.Spec.Template.Spec.Volumes
 			Expect(volumes).To(HaveLen(3))
@@ -102,7 +103,8 @@ var _ = Describe("Cluster Resources", func() {
 				{Name: "plugin-a", Image: "registry.example.com/plugin-a:1.0"},
 				{Name: "plugin-b", Image: "registry.example.com/plugin-b:2.0"},
 			})
-			dep := deploymentForCluster(cluster)
+			dep, err := deploymentForCluster(cluster)
+			Expect(err).NotTo(HaveOccurred())
 
 			volumes := dep.Spec.Template.Spec.Volumes
 			Expect(volumes).To(HaveLen(5)) // config + log4j-layout + logs + 2 plugins
@@ -133,7 +135,8 @@ var _ = Describe("Cluster Resources", func() {
 			cluster := newCluster([]kcv1alpha1.Plugin{
 				{Name: "plugin", Image: "registry.example.com/plugin:latest", PullPolicy: &policy},
 			})
-			dep := deploymentForCluster(cluster)
+			dep, err := deploymentForCluster(cluster)
+			Expect(err).NotTo(HaveOccurred())
 
 			volumes := dep.Spec.Template.Spec.Volumes
 			Expect(volumes).To(HaveLen(4)) // config + log4j-layout + logs + 1 plugin
@@ -144,7 +147,8 @@ var _ = Describe("Cluster Resources", func() {
 			cluster := newCluster([]kcv1alpha1.Plugin{
 				{Name: "plugin", Image: "registry.example.com/plugin:1.0"},
 			})
-			dep := deploymentForCluster(cluster)
+			dep, err := deploymentForCluster(cluster)
+			Expect(err).NotTo(HaveOccurred())
 
 			volumes := dep.Spec.Template.Spec.Volumes
 			Expect(volumes).To(HaveLen(4)) // config + log4j-layout + logs + 1 plugin
@@ -156,7 +160,8 @@ var _ = Describe("Cluster Resources", func() {
 				{Name: "my-keystore", SecretRef: corev1.LocalObjectReference{Name: "my-keystore-secret"}},
 				{Name: "my-truststore", SecretRef: corev1.LocalObjectReference{Name: "my-truststore-secret"}},
 			})
-			dep := deploymentForCluster(cluster)
+			dep, err := deploymentForCluster(cluster)
+			Expect(err).NotTo(HaveOccurred())
 
 			volumes := dep.Spec.Template.Spec.Volumes
 			Expect(volumes).To(HaveLen(5)) // config + log4j-layout + logs + 2 secrets
@@ -191,7 +196,8 @@ var _ = Describe("Cluster Resources", func() {
 					{Name: "my-keystore", SecretRef: corev1.LocalObjectReference{Name: "my-keystore-secret"}},
 				},
 			)
-			dep := deploymentForCluster(cluster)
+			dep, err := deploymentForCluster(cluster)
+			Expect(err).NotTo(HaveOccurred())
 
 			volumes := dep.Spec.Template.Spec.Volumes
 			Expect(volumes).To(HaveLen(5)) // config + log4j-layout + logs + 1 plugin + 1 secret
@@ -215,7 +221,8 @@ var _ = Describe("Cluster Resources", func() {
 
 		It("should have config and log4j-layout-template-json volumes when no plugins or secrets are specified", func() {
 			cluster := newClusterWithSecrets(nil, nil)
-			dep := deploymentForCluster(cluster)
+			dep, err := deploymentForCluster(cluster)
+			Expect(err).NotTo(HaveOccurred())
 
 			volumes := dep.Spec.Template.Spec.Volumes
 			Expect(volumes).To(HaveLen(3))
@@ -232,7 +239,8 @@ var _ = Describe("Cluster Resources", func() {
 
 		It("should have only config/hash annotation when no user pod annotations", func() {
 			cluster := newCluster(nil)
-			dep := deploymentForCluster(cluster)
+			dep, err := deploymentForCluster(cluster)
+			Expect(err).NotTo(HaveOccurred())
 
 			annotations := dep.Spec.Template.Annotations
 			Expect(annotations).To(HaveLen(1))
@@ -244,7 +252,8 @@ var _ = Describe("Cluster Resources", func() {
 			cluster.Spec.PodAnnotations = map[string]string{
 				"vault.hashicorp.com/agent-inject": "true",
 			}
-			dep := deploymentForCluster(cluster)
+			dep, err := deploymentForCluster(cluster)
+			Expect(err).NotTo(HaveOccurred())
 
 			annotations := dep.Spec.Template.Annotations
 			Expect(annotations).To(HaveLen(2))
@@ -252,23 +261,23 @@ var _ = Describe("Cluster Resources", func() {
 			Expect(annotations).To(HaveKeyWithValue("config/hash", ""))
 		})
 
-		It("should let internal config/hash take precedence over user collision", func() {
+		It("should reject spec.podAnnotations overriding config/hash", func() {
 			hash := "abc123"
 			cluster := newCluster(nil)
 			cluster.Status.ConfigHash = &hash
 			cluster.Spec.PodAnnotations = map[string]string{
 				"config/hash": "user-value",
 			}
-			dep := deploymentForCluster(cluster)
+			_, err := deploymentForCluster(cluster)
 
-			annotations := dep.Spec.Template.Annotations
-			Expect(annotations).To(HaveKeyWithValue("config/hash", "abc123"))
+			Expect(err).To(MatchError(ContainSubstring("config/hash")))
 		})
 
 		It("should have only internal labels when no user pod labels", func() {
 			cluster := newCluster(nil)
 			cluster.Name = testClusterName
-			dep := deploymentForCluster(cluster)
+			dep, err := deploymentForCluster(cluster)
+			Expect(err).NotTo(HaveOccurred())
 
 			labels := dep.Spec.Template.Labels
 			Expect(labels).To(HaveLen(2))
@@ -282,7 +291,8 @@ var _ = Describe("Cluster Resources", func() {
 			cluster.Spec.PodLabels = map[string]string{
 				"team": "platform",
 			}
-			dep := deploymentForCluster(cluster)
+			dep, err := deploymentForCluster(cluster)
+			Expect(err).NotTo(HaveOccurred())
 
 			labels := dep.Spec.Template.Labels
 			Expect(labels).To(HaveLen(3))
@@ -291,16 +301,15 @@ var _ = Describe("Cluster Resources", func() {
 			Expect(labels).To(HaveKeyWithValue("team", "platform"))
 		})
 
-		It("should let internal labels take precedence over user collision", func() {
+		It("should reject spec.podLabels overriding internal labels", func() {
 			cluster := newCluster(nil)
 			cluster.Name = testClusterName
 			cluster.Spec.PodLabels = map[string]string{
 				"app.kubernetes.io/name": "custom-name",
 			}
-			dep := deploymentForCluster(cluster)
+			_, err := deploymentForCluster(cluster)
 
-			labels := dep.Spec.Template.Labels
-			Expect(labels).To(HaveKeyWithValue("app.kubernetes.io/name", "kafka-connect"))
+			Expect(err).To(MatchError(ContainSubstring("app.kubernetes.io/name")))
 		})
 
 		It("should use only internal labels for selector (not user labels)", func() {
@@ -309,7 +318,8 @@ var _ = Describe("Cluster Resources", func() {
 			cluster.Spec.PodLabels = map[string]string{
 				"team": "platform",
 			}
-			dep := deploymentForCluster(cluster)
+			dep, err := deploymentForCluster(cluster)
+			Expect(err).NotTo(HaveOccurred())
 
 			selectorLabels := dep.Spec.Selector.MatchLabels
 			Expect(selectorLabels).To(HaveLen(2))
@@ -324,14 +334,16 @@ var _ = Describe("Cluster Resources", func() {
 			cluster.Spec.DeploymentAnnotations = map[string]string{
 				"prometheus.io/scrape": "true",
 			}
-			dep := deploymentForCluster(cluster)
+			dep, err := deploymentForCluster(cluster)
+			Expect(err).NotTo(HaveOccurred())
 
 			Expect(dep.Annotations).To(HaveKeyWithValue("prometheus.io/scrape", "true"))
 		})
 
 		It("should not have deployment annotations when none specified", func() {
 			cluster := newCluster(nil)
-			dep := deploymentForCluster(cluster)
+			dep, err := deploymentForCluster(cluster)
+			Expect(err).NotTo(HaveOccurred())
 
 			Expect(dep.Annotations).To(BeEmpty())
 		})
@@ -339,7 +351,8 @@ var _ = Describe("Cluster Resources", func() {
 		It("should set serviceAccountName on PodSpec", func() {
 			cluster := newCluster(nil)
 			cluster.Name = testClusterName
-			dep := deploymentForCluster(cluster)
+			dep, err := deploymentForCluster(cluster)
+			Expect(err).NotTo(HaveOccurred())
 
 			Expect(dep.Spec.Template.Spec.ServiceAccountName).NotTo(BeNil())
 			Expect(*dep.Spec.Template.Spec.ServiceAccountName).To(Equal(testClusterName))
@@ -347,7 +360,8 @@ var _ = Describe("Cluster Resources", func() {
 
 		It("should always set KAFKA_LOG4J_OPTS pointing to the custom Log4j2 config", func() {
 			cluster := newCluster(nil)
-			dep := deploymentForCluster(cluster)
+			dep, err := deploymentForCluster(cluster)
+			Expect(err).NotTo(HaveOccurred())
 
 			envVars := dep.Spec.Template.Spec.Containers[0].Env
 			var log4jOpts *corev1ac.EnvVarApplyConfiguration
@@ -362,7 +376,8 @@ var _ = Describe("Cluster Resources", func() {
 
 		It("should set KAFKA_HEAP_OPTS with MaxRAMPercentage", func() {
 			cluster := newCluster(nil)
-			dep := deploymentForCluster(cluster)
+			dep, err := deploymentForCluster(cluster)
+			Expect(err).NotTo(HaveOccurred())
 
 			envVars := dep.Spec.Template.Spec.Containers[0].Env
 			var heapOpts *corev1ac.EnvVarApplyConfiguration
@@ -388,7 +403,8 @@ var _ = Describe("Cluster Resources", func() {
 		It("should replace KAFKA_HEAP_OPTS when jvmOptions.heapOpts is set", func() {
 			cluster := newCluster(nil)
 			cluster.Spec.JVMOptions = &kcv1alpha1.JVMOptions{HeapOpts: new("-Xms2g -Xmx2g")}
-			dep := deploymentForCluster(cluster)
+			dep, err := deploymentForCluster(cluster)
+			Expect(err).NotTo(HaveOccurred())
 
 			heapOpts := findEnv(dep, "KAFKA_HEAP_OPTS")
 			Expect(heapOpts).NotTo(BeNil())
@@ -400,7 +416,8 @@ var _ = Describe("Cluster Resources", func() {
 			cluster.Spec.JVMOptions = &kcv1alpha1.JVMOptions{
 				ExtraOpts: []string{"-XX:+ExitOnOutOfMemoryError", "-Dfoo=bar"},
 			}
-			dep := deploymentForCluster(cluster)
+			dep, err := deploymentForCluster(cluster)
+			Expect(err).NotTo(HaveOccurred())
 
 			kafkaOpts := findEnv(dep, "KAFKA_OPTS")
 			Expect(kafkaOpts).NotTo(BeNil())
@@ -412,7 +429,8 @@ var _ = Describe("Cluster Resources", func() {
 				JMXExporter: &kcv1alpha1.JMXExporterConfig{},
 			})
 			cluster.Spec.JVMOptions = &kcv1alpha1.JVMOptions{ExtraOpts: []string{"-Dfoo=bar"}}
-			dep := deploymentForCluster(cluster)
+			dep, err := deploymentForCluster(cluster)
+			Expect(err).NotTo(HaveOccurred())
 
 			kafkaOpts := findEnv(dep, "KAFKA_OPTS")
 			Expect(kafkaOpts).NotTo(BeNil())
@@ -431,7 +449,8 @@ var _ = Describe("Cluster Resources", func() {
 					},
 				}},
 			}
-			dep := deploymentForCluster(cluster)
+			dep, err := deploymentForCluster(cluster)
+			Expect(err).NotTo(HaveOccurred())
 
 			envVars := dep.Spec.Template.Spec.Containers[0].Env
 			Expect(len(envVars)).To(BeNumerically(">", 2))
@@ -447,7 +466,8 @@ var _ = Describe("Cluster Resources", func() {
 
 		It("should not have JMX exporter volume/mount/env/port when metrics is nil", func() {
 			cluster := newCluster(nil)
-			dep := deploymentForCluster(cluster)
+			dep, err := deploymentForCluster(cluster)
+			Expect(err).NotTo(HaveOccurred())
 
 			volumes := dep.Spec.Template.Spec.Volumes
 			for _, v := range volumes {
@@ -473,7 +493,8 @@ var _ = Describe("Cluster Resources", func() {
 			cluster := newClusterWithMetrics(&kcv1alpha1.MetricsConfig{
 				JMXExporter: &kcv1alpha1.JMXExporterConfig{},
 			})
-			dep := deploymentForCluster(cluster)
+			dep, err := deploymentForCluster(cluster)
+			Expect(err).NotTo(HaveOccurred())
 
 			// Volume
 			volumes := dep.Spec.Template.Spec.Volumes
@@ -523,7 +544,8 @@ var _ = Describe("Cluster Resources", func() {
 					Image: &customImage,
 				},
 			})
-			dep := deploymentForCluster(cluster)
+			dep, err := deploymentForCluster(cluster)
+			Expect(err).NotTo(HaveOccurred())
 
 			var jmxVol *corev1ac.VolumeApplyConfiguration
 			for i := range dep.Spec.Template.Spec.Volumes {
@@ -542,7 +564,8 @@ var _ = Describe("Cluster Resources", func() {
 					PullPolicy: &policy,
 				},
 			})
-			dep := deploymentForCluster(cluster)
+			dep, err := deploymentForCluster(cluster)
+			Expect(err).NotTo(HaveOccurred())
 
 			var jmxVol *corev1ac.VolumeApplyConfiguration
 			for i := range dep.Spec.Template.Spec.Volumes {
@@ -556,7 +579,8 @@ var _ = Describe("Cluster Resources", func() {
 
 		It("should have log4j-layout-template-json in CLASSPATH when no libraries are specified", func() {
 			cluster := newClusterWithLibraries(nil)
-			dep := deploymentForCluster(cluster)
+			dep, err := deploymentForCluster(cluster)
+			Expect(err).NotTo(HaveOccurred())
 
 			volumes := dep.Spec.Template.Spec.Volumes
 			Expect(volumes).To(HaveLen(3)) // config + log4j-layout + logs
@@ -586,7 +610,8 @@ var _ = Describe("Cluster Resources", func() {
 			cluster := newClusterWithLibraries([]kcv1alpha1.Library{
 				{Name: "msk-iam-auth", Image: "ghcr.io/example/aws-msk-iam-auth:2.3.0"},
 			})
-			dep := deploymentForCluster(cluster)
+			dep, err := deploymentForCluster(cluster)
+			Expect(err).NotTo(HaveOccurred())
 
 			volumes := dep.Spec.Template.Spec.Volumes
 			Expect(volumes).To(HaveLen(4)) // config + log4j-layout + logs + 1 library
@@ -616,7 +641,8 @@ var _ = Describe("Cluster Resources", func() {
 				{Name: "lib-a", Image: "registry.example.com/lib-a:1.0"},
 				{Name: "lib-b", Image: "registry.example.com/lib-b:2.0"},
 			})
-			dep := deploymentForCluster(cluster)
+			dep, err := deploymentForCluster(cluster)
+			Expect(err).NotTo(HaveOccurred())
 
 			volumes := dep.Spec.Template.Spec.Volumes
 			Expect(volumes).To(HaveLen(5)) // config + log4j-layout + logs + 2 libraries
@@ -645,7 +671,8 @@ var _ = Describe("Cluster Resources", func() {
 			cluster := newClusterWithLibraries([]kcv1alpha1.Library{
 				{Name: "lib", Image: "registry.example.com/lib:latest", PullPolicy: &policy},
 			})
-			dep := deploymentForCluster(cluster)
+			dep, err := deploymentForCluster(cluster)
+			Expect(err).NotTo(HaveOccurred())
 
 			volumes := dep.Spec.Template.Spec.Volumes
 			Expect(volumes).To(HaveLen(4)) // config + log4j-layout + logs + 1 library
@@ -656,7 +683,8 @@ var _ = Describe("Cluster Resources", func() {
 			cluster := newClusterWithLibraries([]kcv1alpha1.Library{
 				{Name: "lib", Image: "registry.example.com/lib:1.0"},
 			})
-			dep := deploymentForCluster(cluster)
+			dep, err := deploymentForCluster(cluster)
+			Expect(err).NotTo(HaveOccurred())
 
 			volumes := dep.Spec.Template.Spec.Volumes
 			Expect(volumes).To(HaveLen(4)) // config + log4j-layout + logs + 1 library
@@ -679,7 +707,8 @@ var _ = Describe("Cluster Resources", func() {
 					},
 				},
 			}
-			dep := deploymentForCluster(cluster)
+			dep, err := deploymentForCluster(cluster)
+			Expect(err).NotTo(HaveOccurred())
 
 			volumes := dep.Spec.Template.Spec.Volumes
 			Expect(volumes).To(HaveLen(6)) // config + log4j-layout + logs + 1 plugin + 1 library + 1 secret
@@ -716,7 +745,8 @@ var _ = Describe("Cluster Resources", func() {
 
 		It("should use default resources when spec.resources is nil", func() {
 			cluster := newCluster(nil)
-			dep := deploymentForCluster(cluster)
+			dep, err := deploymentForCluster(cluster)
+			Expect(err).NotTo(HaveOccurred())
 
 			res := dep.Spec.Template.Spec.Containers[0].Resources
 			Expect(res).NotTo(BeNil())
@@ -738,7 +768,8 @@ var _ = Describe("Cluster Resources", func() {
 					corev1.ResourceMemory: resource.MustParse("8Gi"),
 				},
 			}
-			dep := deploymentForCluster(cluster)
+			dep, err := deploymentForCluster(cluster)
+			Expect(err).NotTo(HaveOccurred())
 
 			res := dep.Spec.Template.Spec.Containers[0].Resources
 			Expect(res).NotTo(BeNil())
@@ -756,7 +787,8 @@ var _ = Describe("Cluster Resources", func() {
 					corev1.ResourceMemory: resource.MustParse("512Mi"),
 				},
 			}
-			dep := deploymentForCluster(cluster)
+			dep, err := deploymentForCluster(cluster)
+			Expect(err).NotTo(HaveOccurred())
 
 			res := dep.Spec.Template.Spec.Containers[0].Resources
 			Expect(res).NotTo(BeNil())
@@ -767,7 +799,8 @@ var _ = Describe("Cluster Resources", func() {
 
 		It("should not have topology spread constraints when not specified", func() {
 			cluster := newCluster(nil)
-			dep := deploymentForCluster(cluster)
+			dep, err := deploymentForCluster(cluster)
+			Expect(err).NotTo(HaveOccurred())
 
 			Expect(dep.Spec.Template.Spec.TopologySpreadConstraints).To(BeEmpty())
 		})
@@ -786,7 +819,8 @@ var _ = Describe("Cluster Resources", func() {
 					},
 				},
 			}
-			dep := deploymentForCluster(cluster)
+			dep, err := deploymentForCluster(cluster)
+			Expect(err).NotTo(HaveOccurred())
 
 			tscs := dep.Spec.Template.Spec.TopologySpreadConstraints
 			Expect(tscs).To(HaveLen(1))
@@ -810,7 +844,8 @@ var _ = Describe("Cluster Resources", func() {
 					WhenUnsatisfiable: corev1.ScheduleAnyway,
 				},
 			}
-			dep := deploymentForCluster(cluster)
+			dep, err := deploymentForCluster(cluster)
+			Expect(err).NotTo(HaveOccurred())
 
 			tscs := dep.Spec.Template.Spec.TopologySpreadConstraints
 			Expect(tscs).To(HaveLen(2))
@@ -824,7 +859,8 @@ var _ = Describe("Cluster Resources", func() {
 
 		It("should not have affinity when not specified", func() {
 			cluster := newCluster(nil)
-			dep := deploymentForCluster(cluster)
+			dep, err := deploymentForCluster(cluster)
+			Expect(err).NotTo(HaveOccurred())
 
 			Expect(dep.Spec.Template.Spec.Affinity).To(BeNil())
 		})
@@ -848,7 +884,8 @@ var _ = Describe("Cluster Resources", func() {
 					},
 				},
 			}
-			dep := deploymentForCluster(cluster)
+			dep, err := deploymentForCluster(cluster)
+			Expect(err).NotTo(HaveOccurred())
 
 			affinity := dep.Spec.Template.Spec.Affinity
 			Expect(affinity).NotTo(BeNil())
@@ -882,7 +919,8 @@ var _ = Describe("Cluster Resources", func() {
 					},
 				},
 			}
-			dep := deploymentForCluster(cluster)
+			dep, err := deploymentForCluster(cluster)
+			Expect(err).NotTo(HaveOccurred())
 
 			affinity := dep.Spec.Template.Spec.Affinity
 			Expect(affinity).NotTo(BeNil())
@@ -896,7 +934,8 @@ var _ = Describe("Cluster Resources", func() {
 
 		It("should not have imagePullSecrets when not specified", func() {
 			cluster := newCluster(nil)
-			dep := deploymentForCluster(cluster)
+			dep, err := deploymentForCluster(cluster)
+			Expect(err).NotTo(HaveOccurred())
 
 			Expect(dep.Spec.Template.Spec.ImagePullSecrets).To(BeEmpty())
 		})
@@ -907,7 +946,8 @@ var _ = Describe("Cluster Resources", func() {
 				{Name: "registry-a"},
 				{Name: "registry-b"},
 			}
-			dep := deploymentForCluster(cluster)
+			dep, err := deploymentForCluster(cluster)
+			Expect(err).NotTo(HaveOccurred())
 
 			secrets := dep.Spec.Template.Spec.ImagePullSecrets
 			Expect(secrets).To(HaveLen(2))
@@ -917,7 +957,8 @@ var _ = Describe("Cluster Resources", func() {
 
 		It("should not have tolerations when not specified", func() {
 			cluster := newCluster(nil)
-			dep := deploymentForCluster(cluster)
+			dep, err := deploymentForCluster(cluster)
+			Expect(err).NotTo(HaveOccurred())
 
 			Expect(dep.Spec.Template.Spec.Tolerations).To(BeEmpty())
 		})
@@ -932,7 +973,8 @@ var _ = Describe("Cluster Resources", func() {
 					Effect:   corev1.TaintEffectNoSchedule,
 				},
 			}
-			dep := deploymentForCluster(cluster)
+			dep, err := deploymentForCluster(cluster)
+			Expect(err).NotTo(HaveOccurred())
 
 			tols := dep.Spec.Template.Spec.Tolerations
 			Expect(tols).To(HaveLen(1))
@@ -957,7 +999,8 @@ var _ = Describe("Cluster Resources", func() {
 					Effect:   corev1.TaintEffectNoExecute,
 				},
 			}
-			dep := deploymentForCluster(cluster)
+			dep, err := deploymentForCluster(cluster)
+			Expect(err).NotTo(HaveOccurred())
 
 			tols := dep.Spec.Template.Spec.Tolerations
 			Expect(tols).To(HaveLen(2))
@@ -972,7 +1015,8 @@ var _ = Describe("Cluster Resources", func() {
 
 		It("should not have a node selector when not specified", func() {
 			cluster := newCluster(nil)
-			dep := deploymentForCluster(cluster)
+			dep, err := deploymentForCluster(cluster)
+			Expect(err).NotTo(HaveOccurred())
 
 			Expect(dep.Spec.Template.Spec.NodeSelector).To(BeNil())
 		})
@@ -983,7 +1027,8 @@ var _ = Describe("Cluster Resources", func() {
 				"kubernetes.io/os":                      "linux",
 				"node-role.kubernetes.io/kafka-connect": "",
 			}
-			dep := deploymentForCluster(cluster)
+			dep, err := deploymentForCluster(cluster)
+			Expect(err).NotTo(HaveOccurred())
 
 			Expect(dep.Spec.Template.Spec.NodeSelector).To(Equal(map[string]string{
 				"kubernetes.io/os":                      "linux",
@@ -993,7 +1038,8 @@ var _ = Describe("Cluster Resources", func() {
 
 		It("should not have a priority class name when not specified", func() {
 			cluster := newCluster(nil)
-			dep := deploymentForCluster(cluster)
+			dep, err := deploymentForCluster(cluster)
+			Expect(err).NotTo(HaveOccurred())
 
 			Expect(dep.Spec.Template.Spec.PriorityClassName).To(BeNil())
 		})
@@ -1002,14 +1048,16 @@ var _ = Describe("Cluster Resources", func() {
 			priorityClassName := "kafka-connect"
 			cluster := newCluster(nil)
 			cluster.Spec.PriorityClassName = &priorityClassName
-			dep := deploymentForCluster(cluster)
+			dep, err := deploymentForCluster(cluster)
+			Expect(err).NotTo(HaveOccurred())
 
 			Expect(dep.Spec.Template.Spec.PriorityClassName).To(HaveValue(Equal("kafka-connect")))
 		})
 
 		It("should have log4j-layout-template-json volume and mount when log4jJsonLayout is enabled", func() {
 			cluster := newCluster(nil)
-			dep := deploymentForCluster(cluster)
+			dep, err := deploymentForCluster(cluster)
+			Expect(err).NotTo(HaveOccurred())
 
 			// Volume
 			var log4jVol *corev1ac.VolumeApplyConfiguration
@@ -1047,7 +1095,8 @@ var _ = Describe("Cluster Resources", func() {
 					},
 				},
 			}
-			dep := deploymentForCluster(cluster)
+			dep, err := deploymentForCluster(cluster)
+			Expect(err).NotTo(HaveOccurred())
 
 			var log4jVol *corev1ac.VolumeApplyConfiguration
 			for i := range dep.Spec.Template.Spec.Volumes {
@@ -1070,7 +1119,8 @@ var _ = Describe("Cluster Resources", func() {
 					},
 				},
 			}
-			dep := deploymentForCluster(cluster)
+			dep, err := deploymentForCluster(cluster)
+			Expect(err).NotTo(HaveOccurred())
 
 			var log4jVol *corev1ac.VolumeApplyConfiguration
 			for i := range dep.Spec.Template.Spec.Volumes {
@@ -1087,7 +1137,8 @@ var _ = Describe("Cluster Resources", func() {
 					Config: map[string]string{"bootstrap.servers": "localhost:9092"},
 				},
 			}
-			dep := deploymentForCluster(cluster)
+			dep, err := deploymentForCluster(cluster)
+			Expect(err).NotTo(HaveOccurred())
 
 			for i := range dep.Spec.Template.Spec.Volumes {
 				Expect(*dep.Spec.Template.Spec.Volumes[i].Name).NotTo(Equal(log4jLayoutVolName))
@@ -1104,7 +1155,8 @@ var _ = Describe("Cluster Resources", func() {
 
 		It("should have CLASSPATH with log4j-layout-template-json when log4jJsonLayout is enabled", func() {
 			cluster := newCluster(nil)
-			dep := deploymentForCluster(cluster)
+			dep, err := deploymentForCluster(cluster)
+			Expect(err).NotTo(HaveOccurred())
 
 			envVars := dep.Spec.Template.Spec.Containers[0].Env
 			var classpathEnv *corev1ac.EnvVarApplyConfiguration

@@ -285,6 +285,15 @@ To publish an image use `make docker-build docker-push IMG=$IMG`. The plugin and
 - **Mirror the source field's own zero-value semantics**: for any plain (non-pointer) field on the source type, set it on the apply configuration only when the source type's own `omitempty` json tag would keep it (i.e. skip zero values the same way `corev1`/`appsv1` already do). Do not invent a separate "is this unset" rule per field.
 - **Pointer fields on the source type** (already explicitly nilable) convert with a plain `if x != nil` guard.
 
+### Fields that add to operator defaults
+
+Some spec fields (e.g. `Config`, `Env`) are additive: the operator sets its own entries, and the user's entries are appended/merged alongside them, rather than the user's value replacing the operator's (contrast with fields like `Resources`, where a user value fully replaces the operator default). For any such field, the user must never be able to overwrite an operator-managed key, and both layers below are required, not just one:
+
+- **Admission-time rejection** via a `+kubebuilder:validation:items:XValidation` CEL rule on the field (see `Env` in `api/v1alpha1/cluster_types.go`), naming the reserved keys so invalid values are rejected at `kubectl apply` time with a clear message.
+- **Runtime check at reconcile time**, independent of the CRD validation (see `kafkaConnectConfigsForCluster` in `internal/controller/cluster_resources.go` for `Config`/`ConfigProviders`): detect the collision every reconcile, not just at admission, since the CEL rule can be bypassed (CRD not regenerated, an older schema version, the rule edited out). On conflict, return a `*ClusterReconciliationError` with `err` left `nil` (a user error): it is surfaced as a `status.conditions[Type=Available,Status=False,Reason=UserError]` condition and reconciliation is parked until the user fixes the Cluster, without crash-looping or requeuing.
+
+The CEL rule (a marker comment) and the Go check cannot literally share a constant, so keep the reserved-key list in a Go slice/constant the runtime check uses, and reference that identifier by name in a comment next to the CEL marker so the two stay in sync by inspection.
+
 ## Logging
 
 **Follow Kubernetes logging message style guidelines:**

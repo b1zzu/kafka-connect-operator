@@ -241,13 +241,14 @@ spec:
     app: kafka-connect
 
   # Custom annotations for the Pods (optional)
-  # Merged with internal annotations; internal keys take precedence.
+  # Merged with internal annotations; rejected if it sets an internal key (config/hash).
   podAnnotations:
     vault.hashicorp.com/agent-inject: "true"
 
   # Custom labels for the Pods (optional)
   # Applied only to the pod template, NOT to the Deployment selector.
-  # Merged with internal labels; internal keys take precedence.
+  # Merged with internal labels; rejected if it sets an internal key
+  # (app.kubernetes.io/name, app.kubernetes.io/instance).
   podLabels:
     team: platform
 

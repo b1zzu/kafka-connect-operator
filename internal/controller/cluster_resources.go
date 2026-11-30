@@ -90,8 +90,141 @@ func log4j2ConfigForCluster(cluster *kcv1alpha1.Cluster) map[string]string {
 	return props
 }
 
+// reservedEnvNames are the Env names managed by the operator. Mirrored by the
+// CEL validation on ClusterSpec.Env in api/v1alpha1/cluster_types.go.
+var reservedEnvNames = []string{
+	"CONNECT_REST_ADVERTISED_HOST_NAME",
+	"KAFKA_HEAP_OPTS",
+	"KAFKA_LOG4J_OPTS",
+	"KAFKA_OPTS",
+	"CLASSPATH",
+}
+
+// reservedConfigKeys are the Config keys always managed by the operator (not
+// counting the dynamic config.providers.* namespace, checked separately, or
+// plugin.path, reserved only once spec.plugins or spec.additionalPluginPaths
+// is set). Mirrored by the CEL validation on ClusterSpec.Config in
+// api/v1alpha1/cluster_types.go.
+var reservedConfigKeys = []string{
+	"listeners",
+	"rest.advertised.host.name",
+	"rest.advertised.listener",
+	"rest.advertised.port",
+	"rest.extension.classes",
+	"config.providers.env.class",
+	"config.providers.env.param.allowlist.pattern",
+	"config.providers.file.class",
+}
+
+// reservedPodLabelKeys are the PodLabels keys managed by the operator.
+// Mirrored by the CEL validation on ClusterSpec.PodLabels in
+// api/v1alpha1/cluster_types.go.
+var reservedPodLabelKeys = []string{
+	"app.kubernetes.io/name", //nolint:goconst
+	"app.kubernetes.io/instance",
+}
+
+// reservedPodAnnotationKeys are the PodAnnotations keys managed by the
+// operator. Mirrored by the CEL validation on ClusterSpec.PodAnnotations in
+// api/v1alpha1/cluster_types.go.
+var reservedPodAnnotationKeys = []string{
+	"config/hash",
+}
+
+// mergeReservedKeys merges user into managed, with managed's keys taking
+// precedence, rejecting the merge if user already sets one of managed's keys.
+// field is the spec field name used in the returned error.
+func mergeReservedKeys(field string, user, managed map[string]string) (map[string]string, error) {
+	var conflicts []string
+	for key := range user {
+		if _, exists := managed[key]; exists {
+			conflicts = append(conflicts, key)
+		}
+	}
+	if len(conflicts) > 0 {
+		slices.Sort(conflicts)
+		return nil, fmt.Errorf("%s contains operator-managed keys that cannot be overridden: %s", field, strings.Join(conflicts, ", "))
+	}
+
+	merged := make(map[string]string, len(user)+len(managed))
+	maps.Copy(merged, user)
+	maps.Copy(merged, managed)
+	return merged, nil
+}
+
+// checkReservedEnvNames reports an error if env contains a name managed by
+// the operator. Mirrored by the CEL validation on ClusterSpec.Env in
+// api/v1alpha1/cluster_types.go.
+func checkReservedEnvNames(env []corev1.EnvVar) error {
+	var conflicts []string
+	for _, e := range env {
+		if slices.Contains(reservedEnvNames, e.Name) {
+			conflicts = append(conflicts, e.Name)
+		}
+	}
+	if len(conflicts) == 0 {
+		return nil
+	}
+	slices.Sort(conflicts)
+	return fmt.Errorf("spec.env contains operator-managed keys that cannot be overridden: %s", strings.Join(conflicts, ", "))
+}
+
+// envVarsForCluster builds the Kafka Connect container's env vars: the
+// operator-managed entries followed by cluster.Spec.Env.
+func envVarsForCluster(cluster *kcv1alpha1.Cluster, jsonLayoutEnabled bool) ([]*corev1ac.EnvVarApplyConfiguration, error) {
+	heapOpts := "-XX:MaxRAMPercentage=75.0"
+	var extraJVMOpts []string
+	if cluster.Spec.JVMOptions != nil {
+		if cluster.Spec.JVMOptions.HeapOpts != nil {
+			heapOpts = *cluster.Spec.JVMOptions.HeapOpts
+		}
+		extraJVMOpts = cluster.Spec.JVMOptions.ExtraOpts
+	}
+
+	envVars := []*corev1ac.EnvVarApplyConfiguration{
+		corev1ac.EnvVar().
+			WithName("CONNECT_REST_ADVERTISED_HOST_NAME").
+			WithValueFrom(corev1ac.EnvVarSource().WithFieldRef(corev1ac.ObjectFieldSelector().WithFieldPath("status.podIP"))),
+		corev1ac.EnvVar().
+			WithName("KAFKA_HEAP_OPTS").
+			WithValue(heapOpts),
+		corev1ac.EnvVar().
+			WithName("KAFKA_LOG4J_OPTS").
+			WithValue("-Dlog4j2.configurationFile=/config/connect-log4j2.properties"),
+	}
+	var kafkaOpts []string
+	if cluster.Spec.Metrics != nil && cluster.Spec.Metrics.JMXExporter != nil {
+		kafkaOpts = append(kafkaOpts, "-javaagent:/opt/jmx-exporter/jmx_prometheus_javaagent.jar=9404:/config/jmx-exporter-config.yaml")
+	}
+	kafkaOpts = append(kafkaOpts, extraJVMOpts...)
+	if len(kafkaOpts) > 0 {
+		envVars = append(envVars, corev1ac.EnvVar().
+			WithName("KAFKA_OPTS").
+			WithValue(strings.Join(kafkaOpts, " ")))
+	}
+	classpathEntries := make([]string, 0, 1+len(cluster.Spec.Libraries))
+	if jsonLayoutEnabled {
+		classpathEntries = append(classpathEntries, "/opt/log4j-layout-template-json/*")
+	}
+	for _, library := range cluster.Spec.Libraries {
+		classpathEntries = append(classpathEntries, fmt.Sprintf("/libraries/%s/*", library.Name))
+	}
+	if len(classpathEntries) > 0 {
+		envVars = append(envVars, corev1ac.EnvVar().
+			WithName("CLASSPATH").
+			WithValue(strings.Join(classpathEntries, ":")))
+	}
+
+	if err := checkReservedEnvNames(cluster.Spec.Env); err != nil {
+		return nil, err
+	}
+	envVars = append(envVars, applycfg.EnvVars(cluster.Spec.Env)...)
+
+	return envVars, nil
+}
+
 // deploymentForCluster builds the Deployment apply configuration for cluster.
-func deploymentForCluster(cluster *kcv1alpha1.Cluster) *appsv1ac.DeploymentApplyConfiguration {
+func deploymentForCluster(cluster *kcv1alpha1.Cluster) (*appsv1ac.DeploymentApplyConfiguration, error) {
 	image := "docker.io/apache/kafka:4.4.0"
 	if cluster.Spec.Image != nil {
 		image = *cluster.Spec.Image
@@ -205,20 +338,20 @@ func deploymentForCluster(cluster *kcv1alpha1.Cluster) *appsv1ac.DeploymentApply
 
 	labels := selectorLabelsForCluster(cluster)
 
-	// Pod labels: merge user-defined labels with internal labels (internal wins on conflict)
-	podLabels := make(map[string]string, len(cluster.Spec.PodLabels)+len(labels))
-	maps.Copy(podLabels, cluster.Spec.PodLabels)
-	maps.Copy(podLabels, labels)
+	podLabels, err := mergeReservedKeys("spec.podLabels", cluster.Spec.PodLabels, labels)
+	if err != nil {
+		return nil, err
+	}
 
 	configHash := ""
 	if cluster.Status.ConfigHash != nil {
 		configHash = *cluster.Status.ConfigHash
 	}
 
-	// Pod annotations: merge user-defined annotations with internal annotations (internal wins on conflict)
-	podAnnotations := make(map[string]string, len(cluster.Spec.PodAnnotations)+1)
-	maps.Copy(podAnnotations, cluster.Spec.PodAnnotations)
-	podAnnotations["config/hash"] = configHash
+	podAnnotations, err := mergeReservedKeys("spec.podAnnotations", cluster.Spec.PodAnnotations, map[string]string{"config/hash": configHash})
+	if err != nil {
+		return nil, err
+	}
 
 	deploymentAnnotation := cluster.Spec.DeploymentAnnotations
 	deploymentLabels := cluster.Spec.DeploymentLabels
@@ -266,50 +399,10 @@ func deploymentForCluster(cluster *kcv1alpha1.Cluster) *appsv1ac.DeploymentApply
 	volumeMounts = append(volumeMounts, secretMounts...)
 	volumeMounts = append(volumeMounts, jmxMounts...)
 
-	heapOpts := "-XX:MaxRAMPercentage=75.0"
-	var extraJVMOpts []string
-	if cluster.Spec.JVMOptions != nil {
-		if cluster.Spec.JVMOptions.HeapOpts != nil {
-			heapOpts = *cluster.Spec.JVMOptions.HeapOpts
-		}
-		extraJVMOpts = cluster.Spec.JVMOptions.ExtraOpts
+	envVars, err := envVarsForCluster(cluster, jsonLayoutEnabled)
+	if err != nil {
+		return nil, err
 	}
-
-	// Build env vars
-	envVars := []*corev1ac.EnvVarApplyConfiguration{
-		corev1ac.EnvVar().
-			WithName("CONNECT_REST_ADVERTISED_HOST_NAME").
-			WithValueFrom(corev1ac.EnvVarSource().WithFieldRef(corev1ac.ObjectFieldSelector().WithFieldPath("status.podIP"))),
-		corev1ac.EnvVar().
-			WithName("KAFKA_HEAP_OPTS").
-			WithValue(heapOpts),
-		corev1ac.EnvVar().
-			WithName("KAFKA_LOG4J_OPTS").
-			WithValue("-Dlog4j2.configurationFile=/config/connect-log4j2.properties"),
-	}
-	var kafkaOpts []string
-	if cluster.Spec.Metrics != nil && cluster.Spec.Metrics.JMXExporter != nil {
-		kafkaOpts = append(kafkaOpts, "-javaagent:/opt/jmx-exporter/jmx_prometheus_javaagent.jar=9404:/config/jmx-exporter-config.yaml")
-	}
-	kafkaOpts = append(kafkaOpts, extraJVMOpts...)
-	if len(kafkaOpts) > 0 {
-		envVars = append(envVars, corev1ac.EnvVar().
-			WithName("KAFKA_OPTS").
-			WithValue(strings.Join(kafkaOpts, " ")))
-	}
-	classpathEntries := make([]string, 0, 1+len(cluster.Spec.Libraries))
-	if jsonLayoutEnabled {
-		classpathEntries = append(classpathEntries, "/opt/log4j-layout-template-json/*")
-	}
-	for _, library := range cluster.Spec.Libraries {
-		classpathEntries = append(classpathEntries, fmt.Sprintf("/libraries/%s/*", library.Name))
-	}
-	if len(classpathEntries) > 0 {
-		envVars = append(envVars, corev1ac.EnvVar().
-			WithName("CLASSPATH").
-			WithValue(strings.Join(classpathEntries, ":")))
-	}
-	envVars = append(envVars, applycfg.EnvVars(cluster.Spec.Env)...)
 
 	// Build ports
 	ports := []*corev1ac.ContainerPortApplyConfiguration{
@@ -403,7 +496,7 @@ func deploymentForCluster(cluster *kcv1alpha1.Cluster) *appsv1ac.DeploymentApply
 				WithAnnotations(podAnnotations).
 				WithSpec(podSpec),
 			),
-		)
+		), nil
 }
 
 func kafkaConnectConfigsForCluster(cluster *kcv1alpha1.Cluster) (map[string]string, error) {
