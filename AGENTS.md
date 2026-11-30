@@ -286,6 +286,15 @@ To publish an image use `make docker-build docker-push IMG=$IMG`. The plugin and
 - These four shapes look inconsistent side by side, but they are not: each one is the natural conversion for that field's own type, mirroring how the upstream `corev1`/`appsv1` type itself distinguishes "unset" (nil pointer, nil slice, nil map) from a zero value, per the [Kubernetes API conventions](https://github.com/kubernetes/community/blob/master/contributors/devel/sig-architecture/api-conventions.md#optional-vs-required). Do not force a single conversion style across fields of different Go types.
 - When a CRD field's own Go type diverges from the upstream `corev1`/`appsv1` field it mirrors (e.g. wrapping a plain `string` as `*string` to get a distinguishable "unset"), that divergence belongs in the CRD type, not in ad-hoc code at the conversion call site.
 
+### Fields that add to operator defaults
+
+Some spec fields (e.g. `Config`, `Env`) are additive: the operator sets its own entries, and the user's entries are appended/merged alongside them, rather than the user's value replacing the operator's (contrast with fields like `Resources`, where a user value fully replaces the operator default). For any such field, the user must never be able to overwrite an operator-managed key, and both layers below are required, not just one:
+
+- **Admission-time rejection** via a `+kubebuilder:validation:items:XValidation` CEL rule on the field (see `Env` in `api/v1alpha1/cluster_types.go`), naming the reserved keys so invalid values are rejected at `kubectl apply` time with a clear message.
+- **Runtime check at reconcile time**, independent of the CRD validation (see `kafkaConnectConfigsForCluster` in `internal/controller/cluster_resources.go` for `Config`/`ConfigProviders`): detect the collision every reconcile, not just at admission, since the CEL rule can be bypassed (CRD not regenerated, an older schema version, the rule edited out). On conflict, return a `*ClusterReconciliationError` with `err` left `nil` (a user error): it is surfaced as a `status.conditions[Type=Available,Status=False,Reason=UserError]` condition and reconciliation is parked until the user fixes the Cluster, without crash-looping or requeuing.
+
+The CEL rule (a marker comment) and the Go check cannot literally share a constant, so keep the reserved-key list in a Go slice/constant the runtime check uses, and reference that identifier by name in a comment next to the CEL marker so the two stay in sync by inspection.
+
 ## Logging
 
 **Follow Kubernetes logging message style guidelines:**

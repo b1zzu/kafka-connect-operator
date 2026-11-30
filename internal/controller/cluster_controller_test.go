@@ -205,11 +205,17 @@ var _ = Describe("Cluster Controller", func() {
 		const name = "cluster-invalid"
 
 		BeforeEach(func() {
+			// plugin.path is only reserved once spec.plugins is set, so it cannot
+			// be rejected by the static CEL validation on spec.config and instead
+			// exercises the reconcile-time check in kafkaConnectConfigsForCluster.
 			createCluster(ctx, name, kafkaconnectv1alpha1.ClusterSpec{
 				Config: map[string]string{
 					"bootstrap.servers": "kafka:9092",
 					"group.id":          "invalid-group",
-					"listeners":         "http://:9999",
+					"plugin.path":       "/custom/path",
+				},
+				Plugins: []kafkaconnectv1alpha1.Plugin{
+					{Name: "connector", Image: "example.com/connector:1.0.0"},
 				},
 			})
 		})
@@ -234,7 +240,7 @@ var _ = Describe("Cluster Controller", func() {
 			Expect(cond).NotTo(BeNil())
 			Expect(cond.Status).To(Equal(metav1.ConditionFalse))
 			Expect(cond.Reason).To(Equal("UserError"))
-			Expect(cond.Message).To(ContainSubstring("listeners"))
+			Expect(cond.Message).To(ContainSubstring("plugin.path"))
 			Expect(cond.ObservedGeneration).To(Equal(cluster.Generation))
 
 			// Deployment should not have been created
@@ -302,6 +308,66 @@ var _ = Describe("Cluster Controller", func() {
 					Env: []corev1.EnvVar{
 						{Name: "CONNECT_DB_HOST", Value: "db.example.com"},
 						{Name: "KAFKA_JVM_PERFORMANCE_OPTS", Value: "-XX:+UseZGC"},
+					},
+				},
+			}
+			Expect(k8sClient.Create(ctx, cluster)).To(Succeed())
+			Expect(k8sClient.Delete(ctx, cluster)).To(Succeed())
+		})
+	})
+
+	Context("When the Cluster config contains a statically operator-managed key", func() {
+		It("should reject the Cluster", func() {
+			for _, key := range []string{
+				"listeners", "rest.advertised.host.name", "rest.advertised.listener", "rest.advertised.port",
+				"rest.extension.classes", "config.providers.env.class", "config.providers.env.param.allowlist.pattern",
+				"config.providers.file.class", "config.providers", "config.providers.myprovider.class",
+			} {
+				cluster := &kafkaconnectv1alpha1.Cluster{
+					ObjectMeta: metav1.ObjectMeta{Name: "cluster-managed-config", Namespace: "default"},
+					Spec:       kafkaconnectv1alpha1.ClusterSpec{Config: map[string]string{key: "value"}},
+				}
+				err := k8sClient.Create(ctx, cluster)
+				Expect(apierrors.IsInvalid(err)).To(BeTrue(), "expected %s to be rejected, got: %v", key, err)
+				Expect(err.Error()).To(ContainSubstring("the config key is managed by the operator"))
+			}
+		})
+
+		It("should accept other keys", func() {
+			cluster := &kafkaconnectv1alpha1.Cluster{
+				ObjectMeta: metav1.ObjectMeta{Name: "cluster-extra-config", Namespace: "default"},
+				Spec: kafkaconnectv1alpha1.ClusterSpec{
+					Config: map[string]string{"bootstrap.servers": "kafka:9092"},
+				},
+			}
+			Expect(k8sClient.Create(ctx, cluster)).To(Succeed())
+			Expect(k8sClient.Delete(ctx, cluster)).To(Succeed())
+		})
+	})
+
+	Context("When the Cluster configProviders contains a reserved name", func() {
+		It("should reject the Cluster", func() {
+			for _, name := range []string{"env", "file"} {
+				cluster := &kafkaconnectv1alpha1.Cluster{
+					ObjectMeta: metav1.ObjectMeta{Name: "cluster-reserved-provider", Namespace: "default"},
+					Spec: kafkaconnectv1alpha1.ClusterSpec{
+						ConfigProviders: []kafkaconnectv1alpha1.ConfigProvider{
+							{Name: name, Class: "org.example.Provider"},
+						},
+					},
+				}
+				err := k8sClient.Create(ctx, cluster)
+				Expect(apierrors.IsInvalid(err)).To(BeTrue(), "expected %s to be rejected, got: %v", name, err)
+				Expect(err.Error()).To(ContainSubstring("the config provider name is reserved for the operator"))
+			}
+		})
+
+		It("should accept other names", func() {
+			cluster := &kafkaconnectv1alpha1.Cluster{
+				ObjectMeta: metav1.ObjectMeta{Name: "cluster-extra-provider", Namespace: "default"},
+				Spec: kafkaconnectv1alpha1.ClusterSpec{
+					ConfigProviders: []kafkaconnectv1alpha1.ConfigProvider{
+						{Name: "vault", Class: "org.example.VaultProvider"},
 					},
 				},
 			}

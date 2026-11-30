@@ -50,7 +50,14 @@ type ClusterSpec struct {
 	ImagePullSecrets []corev1.LocalObjectReference `json:"imagePullSecrets,omitempty"`
 
 	// Kafka Connect configs: https://kafka.apache.org/41/configuration/kafka-connect-configs/
+	// Keys managed by the operator (listeners, rest.advertised.*, config.providers.env.*,
+	// config.providers.file.class and the config.providers.* namespace used by
+	// spec.configProviders) are rejected. plugin.path is additionally rejected at
+	// reconcile time once spec.plugins or spec.additionalPluginPaths is set.
+	// Mirrored by reservedConfigKeys in internal/controller/cluster_resources.go.
 	// +optional
+	// +kubebuilder:validation:MaxProperties=256
+	// +kubebuilder:validation:XValidation:rule="self.all(k, !(k in ['listeners', 'rest.advertised.host.name', 'rest.advertised.listener', 'rest.advertised.port', 'rest.extension.classes', 'config.providers.env.class', 'config.providers.env.param.allowlist.pattern', 'config.providers.file.class']) && k != 'config.providers' && !k.startsWith('config.providers.'))",message="the config key is managed by the operator"
 	Config map[string]string `json:"config"`
 
 	// Plugins is a list of Kafka Connect plugins to mount from OCI images.
@@ -96,6 +103,7 @@ type ClusterSpec struct {
 	// +optional
 	// +listType=map
 	// +listMapKey=name
+	// +kubebuilder:validation:items:XValidation:rule="!(self.name in ['env', 'file'])",message="the config provider name is reserved for the operator"
 	ConfigProviders []ConfigProvider `json:"configProviders,omitempty"`
 
 	// NetworkPolicy configuration
@@ -129,14 +137,19 @@ type ClusterSpec struct {
 	DeploymentLabels map[string]string `json:"deploymentLabels,omitempty"`
 
 	// PodAnnotations defines custom annotations for the Pods.
-	// Merged with internal annotations; internal keys take precedence.
+	// Merged with internal annotations; the key managed by the operator (config/hash) is rejected.
+	// Mirrored by reservedPodAnnotationKeys in internal/controller/cluster_resources.go.
 	// +optional
+	// +kubebuilder:validation:XValidation:rule="self.all(k, !(k in ['config/hash']))",message="the pod annotation is managed by the operator"
 	PodAnnotations map[string]string `json:"podAnnotations,omitempty"`
 
 	// PodLabels defines custom labels for the Pods.
 	// Applied only to the pod template metadata, NOT to the Deployment selector.
-	// Merged with internal labels; internal keys take precedence.
+	// Merged with internal labels; the keys managed by the operator
+	// (app.kubernetes.io/name, app.kubernetes.io/instance) are rejected.
+	// Mirrored by reservedPodLabelKeys in internal/controller/cluster_resources.go.
 	// +optional
+	// +kubebuilder:validation:XValidation:rule="self.all(k, !(k in ['app.kubernetes.io/name', 'app.kubernetes.io/instance']))",message="the pod label is managed by the operator"
 	PodLabels map[string]string `json:"podLabels,omitempty"`
 
 	// TopologySpreadConstraints describes how pods should be spread across topology domains.
@@ -190,6 +203,7 @@ type ClusterSpec struct {
 	// KAFKA_LOG4J_OPTS, KAFKA_OPTS and CLASSPATH) are rejected. Use jvmOptions for the JVM options,
 	// libraries for the classpath and logging for Log4j2.
 	// Variables named CONNECT_* can be referenced in connector configs with ${env:NAME}.
+	// Mirrored by reservedEnvNames in internal/controller/cluster_resources.go.
 	// +optional
 	// +listType=map
 	// +listMapKey=name
