@@ -797,6 +797,76 @@ var _ = Describe("Cluster Resources", func() {
 			Expect(res.Limits).To(BeNil())
 		})
 
+		It("should use default probes when spec probes are nil", func() {
+			cluster := newCluster(nil)
+			dep, err := deploymentForCluster(cluster)
+			Expect(err).NotTo(HaveOccurred())
+
+			startup := dep.Spec.Template.Spec.Containers[0].StartupProbe
+			Expect(*startup.PeriodSeconds).To(Equal(int32(10)))
+			Expect(*startup.TimeoutSeconds).To(Equal(int32(5)))
+			Expect(*startup.FailureThreshold).To(Equal(int32(30)))
+
+			liveness := dep.Spec.Template.Spec.Containers[0].LivenessProbe
+			Expect(*liveness.PeriodSeconds).To(Equal(int32(10)))
+			Expect(*liveness.TimeoutSeconds).To(Equal(int32(5)))
+			Expect(*liveness.FailureThreshold).To(Equal(int32(3)))
+
+			readiness := dep.Spec.Template.Spec.Containers[0].ReadinessProbe
+			Expect(*readiness.PeriodSeconds).To(Equal(int32(5)))
+			Expect(*readiness.TimeoutSeconds).To(Equal(int32(3)))
+			Expect(*readiness.FailureThreshold).To(Equal(int32(3)))
+		})
+
+		It("should override probe timing/thresholds when spec probes are set", func() {
+			cluster := newCluster(nil)
+			gracePeriod := int64(60)
+			cluster.Spec.StartupProbe = &kcv1alpha1.ProbeConfig{
+				InitialDelaySeconds:           5,
+				PeriodSeconds:                 20,
+				TimeoutSeconds:                8,
+				FailureThreshold:              60,
+				SuccessThreshold:              1,
+				TerminationGracePeriodSeconds: &gracePeriod,
+			}
+			cluster.Spec.LivenessProbe = &kcv1alpha1.ProbeConfig{
+				PeriodSeconds:    15,
+				TimeoutSeconds:   7,
+				FailureThreshold: 5,
+			}
+			cluster.Spec.ReadinessProbe = &kcv1alpha1.ProbeConfig{
+				PeriodSeconds:    3,
+				TimeoutSeconds:   2,
+				FailureThreshold: 2,
+			}
+
+			dep, err := deploymentForCluster(cluster)
+			Expect(err).NotTo(HaveOccurred())
+
+			startup := dep.Spec.Template.Spec.Containers[0].StartupProbe
+			Expect(*startup.InitialDelaySeconds).To(Equal(int32(5)))
+			Expect(*startup.PeriodSeconds).To(Equal(int32(20)))
+			Expect(*startup.TimeoutSeconds).To(Equal(int32(8)))
+			Expect(*startup.FailureThreshold).To(Equal(int32(60)))
+			Expect(*startup.SuccessThreshold).To(Equal(int32(1)))
+			Expect(startup.TerminationGracePeriodSeconds).NotTo(BeNil())
+			Expect(*startup.TerminationGracePeriodSeconds).To(Equal(int64(60)))
+			// Fixed probe mechanism is left untouched by overrides.
+			Expect(startup.HTTPGet).NotTo(BeNil())
+			Expect(*startup.HTTPGet.Path).To(Equal("/health"))
+			Expect(*startup.HTTPGet.Port).To(Equal(intstr.FromString("http")))
+
+			liveness := dep.Spec.Template.Spec.Containers[0].LivenessProbe
+			Expect(*liveness.PeriodSeconds).To(Equal(int32(15)))
+			Expect(*liveness.TimeoutSeconds).To(Equal(int32(7)))
+			Expect(*liveness.FailureThreshold).To(Equal(int32(5)))
+
+			readiness := dep.Spec.Template.Spec.Containers[0].ReadinessProbe
+			Expect(*readiness.PeriodSeconds).To(Equal(int32(3)))
+			Expect(*readiness.TimeoutSeconds).To(Equal(int32(2)))
+			Expect(*readiness.FailureThreshold).To(Equal(int32(2)))
+		})
+
 		It("should not have topology spread constraints when not specified", func() {
 			cluster := newCluster(nil)
 			dep, err := deploymentForCluster(cluster)

@@ -30,6 +30,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
+	"k8s.io/utils/ptr"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
@@ -373,6 +374,56 @@ var _ = Describe("Cluster Controller", func() {
 			}
 			Expect(k8sClient.Create(ctx, cluster)).To(Succeed())
 			Expect(k8sClient.Delete(ctx, cluster)).To(Succeed())
+		})
+	})
+
+	Context("When the Cluster startupProbe or livenessProbe sets successThreshold other than 1", func() {
+		It("should reject the Cluster", func() {
+			cluster := &kafkaconnectv1alpha1.Cluster{
+				ObjectMeta: metav1.ObjectMeta{Name: "cluster-startup-success-threshold", Namespace: "default"},
+				Spec: kafkaconnectv1alpha1.ClusterSpec{
+					StartupProbe: &kafkaconnectv1alpha1.ProbeConfig{SuccessThreshold: 2},
+				},
+			}
+			err := k8sClient.Create(ctx, cluster)
+			Expect(apierrors.IsInvalid(err)).To(BeTrue(), "expected rejection, got: %v", err)
+			Expect(err.Error()).To(ContainSubstring("successThreshold must be 1 for startupProbe"))
+
+			cluster = &kafkaconnectv1alpha1.Cluster{
+				ObjectMeta: metav1.ObjectMeta{Name: "cluster-liveness-success-threshold", Namespace: "default"},
+				Spec: kafkaconnectv1alpha1.ClusterSpec{
+					LivenessProbe: &kafkaconnectv1alpha1.ProbeConfig{SuccessThreshold: 2},
+				},
+			}
+			err = k8sClient.Create(ctx, cluster)
+			Expect(apierrors.IsInvalid(err)).To(BeTrue(), "expected rejection, got: %v", err)
+			Expect(err.Error()).To(ContainSubstring("successThreshold must be 1 for livenessProbe"))
+		})
+
+		It("should accept successThreshold 1", func() {
+			cluster := &kafkaconnectv1alpha1.Cluster{
+				ObjectMeta: metav1.ObjectMeta{Name: "cluster-success-threshold-one", Namespace: "default"},
+				Spec: kafkaconnectv1alpha1.ClusterSpec{
+					StartupProbe:  &kafkaconnectv1alpha1.ProbeConfig{SuccessThreshold: 1},
+					LivenessProbe: &kafkaconnectv1alpha1.ProbeConfig{SuccessThreshold: 1},
+				},
+			}
+			Expect(k8sClient.Create(ctx, cluster)).To(Succeed())
+			Expect(k8sClient.Delete(ctx, cluster)).To(Succeed())
+		})
+	})
+
+	Context("When the Cluster readinessProbe sets terminationGracePeriodSeconds", func() {
+		It("should reject the Cluster", func() {
+			cluster := &kafkaconnectv1alpha1.Cluster{
+				ObjectMeta: metav1.ObjectMeta{Name: "cluster-readiness-grace-period", Namespace: "default"},
+				Spec: kafkaconnectv1alpha1.ClusterSpec{
+					ReadinessProbe: &kafkaconnectv1alpha1.ProbeConfig{TerminationGracePeriodSeconds: ptr.To[int64](30)},
+				},
+			}
+			err := k8sClient.Create(ctx, cluster)
+			Expect(apierrors.IsInvalid(err)).To(BeTrue(), "expected rejection, got: %v", err)
+			Expect(err.Error()).To(ContainSubstring("terminationGracePeriodSeconds has no effect on readinessProbe"))
 		})
 	})
 

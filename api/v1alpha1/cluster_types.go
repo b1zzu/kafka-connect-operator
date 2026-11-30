@@ -188,6 +188,21 @@ type ClusterSpec struct {
 	// +optional
 	Resources *corev1.ResourceRequirements `json:"resources,omitempty"`
 
+	// StartupProbe overrides the startup probe timing/thresholds for the Kafka Connect container.
+	// +optional
+	// +kubebuilder:validation:XValidation:rule="!has(self.successThreshold) || self.successThreshold == 1",message="successThreshold must be 1 for startupProbe"
+	StartupProbe *ProbeConfig `json:"startupProbe,omitempty"`
+
+	// ReadinessProbe overrides the readiness probe timing/thresholds for the Kafka Connect container.
+	// +optional
+	// +kubebuilder:validation:XValidation:rule="!has(self.terminationGracePeriodSeconds)",message="terminationGracePeriodSeconds has no effect on readinessProbe"
+	ReadinessProbe *ProbeConfig `json:"readinessProbe,omitempty"`
+
+	// LivenessProbe overrides the liveness probe timing/thresholds for the Kafka Connect container.
+	// +optional
+	// +kubebuilder:validation:XValidation:rule="!has(self.successThreshold) || self.successThreshold == 1",message="successThreshold must be 1 for livenessProbe"
+	LivenessProbe *ProbeConfig `json:"livenessProbe,omitempty"`
+
 	// MaxUnavailable specifies the maximum number of pods that can be unavailable
 	// during voluntary disruptions. Used in the PodDisruptionBudget.
 	// Can be an absolute number (e.g. 1) or a percentage (e.g. "25%").
@@ -263,6 +278,47 @@ type Library struct {
 	// +optional
 	// +kubebuilder:validation:Enum=Always;Never;IfNotPresent
 	PullPolicy *corev1.PullPolicy `json:"pullPolicy,omitempty"`
+}
+
+// ProbeConfig overrides the timing and thresholds of a container probe, mirroring the
+// corev1.Probe fields of the same name. The probe mechanism itself is fixed by the operator.
+type ProbeConfig struct {
+	// InitialDelaySeconds is the number of seconds after the container starts before the probe runs.
+	// +optional
+	// +kubebuilder:validation:Minimum=0
+	InitialDelaySeconds int32 `json:"initialDelaySeconds,omitempty"`
+
+	// TimeoutSeconds is the number of seconds after which the probe times out.
+	// When not set, defaults to 5 for startupProbe and livenessProbe, and 3 for readinessProbe.
+	// +optional
+	// +kubebuilder:validation:Minimum=1
+	TimeoutSeconds int32 `json:"timeoutSeconds,omitempty"`
+
+	// PeriodSeconds is how often the probe runs.
+	// When not set, defaults to 10 for startupProbe and livenessProbe, and 5 for readinessProbe.
+	// +optional
+	// +kubebuilder:validation:Minimum=1
+	PeriodSeconds int32 `json:"periodSeconds,omitempty"`
+
+	// SuccessThreshold is the minimum consecutive successes for the probe to be considered successful
+	// after having failed. Must be 1 for startupProbe and livenessProbe.
+	// Defaults to 1 when not set.
+	// +optional
+	// +kubebuilder:validation:Minimum=1
+	SuccessThreshold int32 `json:"successThreshold,omitempty"`
+
+	// FailureThreshold is the number of consecutive failures tolerated before giving up.
+	// When not set, defaults to 30 for startupProbe, and 3 for livenessProbe and readinessProbe.
+	// +optional
+	// +kubebuilder:validation:Minimum=1
+	FailureThreshold int32 `json:"failureThreshold,omitempty"`
+
+	// TerminationGracePeriodSeconds is the grace period for the pod to terminate upon probe failure.
+	// When not set, the pod's terminationGracePeriodSeconds is used. Has no effect on readinessProbe,
+	// since Kubernetes only applies it when a startup or liveness probe failure kills the container.
+	// +optional
+	// +kubebuilder:validation:Minimum=1
+	TerminationGracePeriodSeconds *int64 `json:"terminationGracePeriodSeconds,omitempty"`
 }
 
 // SecretMount defines a Kubernetes Secret to mount into Kafka Connect pods.

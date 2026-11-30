@@ -1293,6 +1293,57 @@ spec:
                 x-kubernetes-list-map-keys:
                 - name
                 x-kubernetes-list-type: map
+              livenessProbe:
+                description: LivenessProbe overrides the liveness probe timing/thresholds
+                  for the Kafka Connect container.
+                properties:
+                  failureThreshold:
+                    description: |-
+                      FailureThreshold is the number of consecutive failures tolerated before giving up.
+                      When not set, defaults to 30 for startupProbe, and 3 for livenessProbe and readinessProbe.
+                    format: int32
+                    minimum: 1
+                    type: integer
+                  initialDelaySeconds:
+                    description: InitialDelaySeconds is the number of seconds after
+                      the container starts before the probe runs.
+                    format: int32
+                    minimum: 0
+                    type: integer
+                  periodSeconds:
+                    description: |-
+                      PeriodSeconds is how often the probe runs.
+                      When not set, defaults to 10 for startupProbe and livenessProbe, and 5 for readinessProbe.
+                    format: int32
+                    minimum: 1
+                    type: integer
+                  successThreshold:
+                    description: |-
+                      SuccessThreshold is the minimum consecutive successes for the probe to be considered successful
+                      after having failed. Must be 1 for startupProbe and livenessProbe.
+                      Defaults to 1 when not set.
+                    format: int32
+                    minimum: 1
+                    type: integer
+                  terminationGracePeriodSeconds:
+                    description: |-
+                      TerminationGracePeriodSeconds is the grace period for the pod to terminate upon probe failure.
+                      When not set, the pod's terminationGracePeriodSeconds is used. Has no effect on readinessProbe,
+                      since Kubernetes only applies it when a startup or liveness probe failure kills the container.
+                    format: int64
+                    minimum: 1
+                    type: integer
+                  timeoutSeconds:
+                    description: |-
+                      TimeoutSeconds is the number of seconds after which the probe times out.
+                      When not set, defaults to 5 for startupProbe and livenessProbe, and 3 for readinessProbe.
+                    format: int32
+                    minimum: 1
+                    type: integer
+                type: object
+                x-kubernetes-validations:
+                - message: successThreshold must be 1 for livenessProbe
+                  rule: '!has(self.successThreshold) || self.successThreshold == 1'
               logging:
                 description: |-
                   Logging configures the log4j2 log levels for the Kafka Connect cluster.
@@ -1486,6 +1537,57 @@ spec:
                   When not set, the default priority of the cluster applies.
                 minLength: 1
                 type: string
+              readinessProbe:
+                description: ReadinessProbe overrides the readiness probe timing/thresholds
+                  for the Kafka Connect container.
+                properties:
+                  failureThreshold:
+                    description: |-
+                      FailureThreshold is the number of consecutive failures tolerated before giving up.
+                      When not set, defaults to 30 for startupProbe, and 3 for livenessProbe and readinessProbe.
+                    format: int32
+                    minimum: 1
+                    type: integer
+                  initialDelaySeconds:
+                    description: InitialDelaySeconds is the number of seconds after
+                      the container starts before the probe runs.
+                    format: int32
+                    minimum: 0
+                    type: integer
+                  periodSeconds:
+                    description: |-
+                      PeriodSeconds is how often the probe runs.
+                      When not set, defaults to 10 for startupProbe and livenessProbe, and 5 for readinessProbe.
+                    format: int32
+                    minimum: 1
+                    type: integer
+                  successThreshold:
+                    description: |-
+                      SuccessThreshold is the minimum consecutive successes for the probe to be considered successful
+                      after having failed. Must be 1 for startupProbe and livenessProbe.
+                      Defaults to 1 when not set.
+                    format: int32
+                    minimum: 1
+                    type: integer
+                  terminationGracePeriodSeconds:
+                    description: |-
+                      TerminationGracePeriodSeconds is the grace period for the pod to terminate upon probe failure.
+                      When not set, the pod's terminationGracePeriodSeconds is used. Has no effect on readinessProbe,
+                      since Kubernetes only applies it when a startup or liveness probe failure kills the container.
+                    format: int64
+                    minimum: 1
+                    type: integer
+                  timeoutSeconds:
+                    description: |-
+                      TimeoutSeconds is the number of seconds after which the probe times out.
+                      When not set, defaults to 5 for startupProbe and livenessProbe, and 3 for readinessProbe.
+                    format: int32
+                    minimum: 1
+                    type: integer
+                type: object
+                x-kubernetes-validations:
+                - message: terminationGracePeriodSeconds has no effect on readinessProbe
+                  rule: '!has(self.terminationGracePeriodSeconds)'
               replicas:
                 description: Number of Kafka Connect replicas to run
                 format: int32
@@ -1606,6 +1708,57 @@ spec:
                 description: ServiceAnnotations defines custom annotations for the
                   Service
                 type: object
+              startupProbe:
+                description: StartupProbe overrides the startup probe timing/thresholds
+                  for the Kafka Connect container.
+                properties:
+                  failureThreshold:
+                    description: |-
+                      FailureThreshold is the number of consecutive failures tolerated before giving up.
+                      When not set, defaults to 30 for startupProbe, and 3 for livenessProbe and readinessProbe.
+                    format: int32
+                    minimum: 1
+                    type: integer
+                  initialDelaySeconds:
+                    description: InitialDelaySeconds is the number of seconds after
+                      the container starts before the probe runs.
+                    format: int32
+                    minimum: 0
+                    type: integer
+                  periodSeconds:
+                    description: |-
+                      PeriodSeconds is how often the probe runs.
+                      When not set, defaults to 10 for startupProbe and livenessProbe, and 5 for readinessProbe.
+                    format: int32
+                    minimum: 1
+                    type: integer
+                  successThreshold:
+                    description: |-
+                      SuccessThreshold is the minimum consecutive successes for the probe to be considered successful
+                      after having failed. Must be 1 for startupProbe and livenessProbe.
+                      Defaults to 1 when not set.
+                    format: int32
+                    minimum: 1
+                    type: integer
+                  terminationGracePeriodSeconds:
+                    description: |-
+                      TerminationGracePeriodSeconds is the grace period for the pod to terminate upon probe failure.
+                      When not set, the pod's terminationGracePeriodSeconds is used. Has no effect on readinessProbe,
+                      since Kubernetes only applies it when a startup or liveness probe failure kills the container.
+                    format: int64
+                    minimum: 1
+                    type: integer
+                  timeoutSeconds:
+                    description: |-
+                      TimeoutSeconds is the number of seconds after which the probe times out.
+                      When not set, defaults to 5 for startupProbe and livenessProbe, and 3 for readinessProbe.
+                    format: int32
+                    minimum: 1
+                    type: integer
+                type: object
+                x-kubernetes-validations:
+                - message: successThreshold must be 1 for startupProbe
+                  rule: '!has(self.successThreshold) || self.successThreshold == 1'
               tolerations:
                 description: |-
                   Tolerations allow pods to be scheduled on nodes with matching taints.
