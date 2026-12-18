@@ -200,7 +200,7 @@ spec:
   # The operator automatically sets the CLASSPATH environment variable
   libraries:
     - name: msk-iam-auth
-      image: ghcr.io/b1zzu/kafka-connect-library/msk-iam-auth:2.4.0
+      image: ghcr.io/b1zzu/kafka-connect-library/msk-iam-auth:2.4.1
       pullPolicy: IfNotPresent # optional (Always, Never, IfNotPresent)
 
   # Secrets to mount into the pods (optional)
@@ -584,7 +584,7 @@ metadata:
 spec:
   libraries:
     - name: msk-iam-auth
-      image: ghcr.io/b1zzu/kafka-connect-library/msk-iam-auth:2.4.0
+      image: ghcr.io/b1zzu/kafka-connect-library/msk-iam-auth:2.4.1
   # ...
 ```
 
@@ -698,7 +698,7 @@ metadata:
 spec:
   libraries:
     - name: msk-iam-auth
-      image: ghcr.io/b1zzu/kafka-connect-library/msk-iam-auth:2.4.0
+      image: ghcr.io/b1zzu/kafka-connect-library/msk-iam-auth:2.4.1
 
   serviceAccountAnnotations:
     eks.amazonaws.com/role-arn: "arn:aws:iam::123456789012:role/my-role"
