@@ -806,7 +806,7 @@ var _ = Describe("Connector Controller", func() {
 
 		setLastUpdatedAt := func(ctx context.Context, name string, ago time.Duration) {
 			connector := getConnector(ctx, nameFor(name))
-			connector.Status.LastUpdatedAt = ptr.To(metav1.NewTime(time.Now().Add(-ago)))
+			connector.Status.LastUpdatedAt = new(metav1.NewTime(time.Now().Add(-ago)))
 			Expect(k8sClient.Status().Update(ctx, connector)).To(Succeed())
 		}
 
@@ -963,7 +963,7 @@ var _ = Describe("Connector Controller", func() {
 		It("should never restart when disabled", func(ctx SpecContext) {
 			name := "auto-restart-disabled"
 			nn := nameFor(name)
-			mock, r, _ := setupConnector(ctx, name, &kafkaconnectv1alpha1.AutoRestartSpec{Enabled: ptr.To(false)})
+			mock, r, _ := setupConnector(ctx, name, &kafkaconnectv1alpha1.AutoRestartSpec{Enabled: new(false)})
 
 			mock.mu.Lock()
 			mock.connectorStatus = connectorStatusFailed
@@ -989,7 +989,7 @@ var _ = Describe("Connector Controller", func() {
 			Expect(meta.FindStatusCondition(getConnector(ctx, nn).Status.Conditions, typeAutoRestartLimitReached)).NotTo(BeNil())
 
 			connector := getConnector(ctx, nn)
-			connector.Spec.AutoRestart.Enabled = ptr.To(false)
+			connector.Spec.AutoRestart.Enabled = new(false)
 			Expect(k8sClient.Update(ctx, connector)).To(Succeed())
 			_, err = r.Reconcile(ctx, reconcile.Request{NamespacedName: nn})
 			Expect(err).NotTo(HaveOccurred())
